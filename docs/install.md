@@ -52,6 +52,8 @@ Every push to `main` runs `.github/workflows/release-beta.yml`. The workflow run
 
 macOS builds replace Bun's generated code signature with an ad-hoc signature and verify it before smoke testing and checksum generation. This also applies to local `bun release:dev` builds. Building a macOS executable requires Apple's `codesign` tool. An invalid generated signature can cause macOS 27 to terminate older executables immediately with `killed` and a `Code Signature Invalid` crash report.
 
+Windows builds download Bun on every run instead of restoring a cached executable. The Windows runner pool hands out workspaces on different drives, and the cache stores paths relative to the workspace, so a restored executable can unpack outside `C:\Users\runneradmin\.bun` and leave the build without a Bun binary.
+
 Each successful run publishes:
 
 - A versioned GitHub prerelease tagged `vX.Y.Z-beta.N` whose assets are never overwritten by the workflow.
