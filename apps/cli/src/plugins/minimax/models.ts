@@ -16,6 +16,14 @@ const BUNDLED_MODELS: MiniMaxModel[] = [
   },
   {
     kind: "text",
+    id: "MiniMax-M78",
+    name: "MiniMax M78 (Early Access)",
+    maxOutputTokens: 131_072,
+    inputModalities: ["text"],
+    thinking: { options: ["low", "medium", "high", "xhigh", "max"], default: "max" },
+  },
+  {
+    kind: "text",
     id: "MiniMax-M2.7",
     name: "MiniMax M2.7",
     contextWindow: 204_800,

@@ -9,6 +9,20 @@ describe("MiniMax providers", () => {
     expect(miniMaxCodingPlanProvider.name).toBe("MiniMax Coding Plan (minimax.io)")
   })
 
+  test("offers M78 early access without changing the default model", async () => {
+    const catalog = await miniMaxProvider.listModels("early-access-profile", false)
+    const model = catalog.models.find((model) => model.id === "MiniMax-M78")
+
+    expect(model).toMatchObject({
+      name: "MiniMax M78 (Early Access)",
+      inputModalities: ["text"],
+      thinking: { options: ["low", "medium", "high", "xhigh", "max"], default: "max" },
+    })
+    expect(model?.contextWindow).toBeUndefined()
+    expect(await miniMaxProvider.defaultModel("early-access-profile")).toBe("MiniMax-M3")
+    expect(await miniMaxCodingPlanProvider.defaultModel("plan-profile")).toBe("MiniMax-M3")
+  })
+
   test("shares the minimax.io model catalog", async () => {
     const standard = await miniMaxProvider.listModels("standard-profile", false)
     const codingPlan = await miniMaxCodingPlanProvider.listModels("plan-profile", false)

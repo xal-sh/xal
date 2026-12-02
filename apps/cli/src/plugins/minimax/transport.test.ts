@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test"
-import type { StreamEvent, StreamRequest } from "../../providers/types"
+import type { ProviderOutputItem, StreamEvent, StreamRequest } from "../../providers/types"
 import type { MiniMaxProviderId } from "./api"
 
 interface CapturedRequest {
@@ -84,6 +84,31 @@ describe("MiniMax transport", () => {
     expect(disabled.thinking).toEqual({ type: "disabled" })
   })
 
+  test("uses M78 adaptive thinking with max effort by default", () => {
+    const body = buildRequestBody("minimax", request({ model: "MiniMax-M78", thinking: undefined }))
+
+    expect(body.model).toBe("MiniMax-M78")
+    expect(body.max_tokens).toBe(131_072)
+    expect(body.thinking).toEqual({ type: "adaptive" })
+    expect(body.output_config).toEqual({ effort: "max" })
+    expect(body.temperature).toBeUndefined()
+    expect(body.top_p).toBeUndefined()
+    expect(body.top_k).toBeUndefined()
+
+    const capped = buildRequestBody("minimax", request({ model: "MiniMax-M78", maxOutputTokens: 4096 }))
+    expect(capped.max_tokens).toBe(4096)
+  })
+
+  test.each(["low", "medium", "high", "xhigh", "max", "none"] satisfies NonNullable<StreamRequest["thinking"]>[])(
+    "sends a supported M78 effort for %s without disabling thinking",
+    (thinking) => {
+      const body = buildRequestBody("minimax", request({ model: "MiniMax-M78", thinking }))
+
+      expect(body.thinking).toEqual({ type: "adaptive" })
+      expect(body.output_config).toEqual({ effort: thinking === "none" ? "max" : thinking })
+    },
+  )
+
   test("uses the recommended M2 sampling options without a thinking override", () => {
     const current = buildRequestBody("minimax", request({ model: "MiniMax-M2.7", thinking: undefined }))
     expect(current.max_tokens).toBe(131_072)
@@ -94,6 +119,110 @@ describe("MiniMax transport", () => {
 
     const original = buildRequestBody("minimax", request({ model: "MiniMax-M2", thinking: undefined }))
     expect(original.top_k).toBe(20)
+  })
+
+  test("streams and replays M78 thinking signatures and tool calls", async () => {
+    responses.push(
+      sse([
+        { type: "message_start", message: { usage: { input_tokens: 11 } } },
+        { type: "content_block_start", index: 0, content_block: { type: "thinking" } },
+        { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "inspect the file" } },
+        { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: "signature" } },
+        { type: "content_block_stop", index: 0 },
+        {
+          type: "content_block_start",
+          index: 1,
+          content_block: { type: "tool_use", id: "call-1", name: "read", input: {} },
+        },
+        {
+          type: "content_block_delta",
+          index: 1,
+          delta: { type: "input_json_delta", partial_json: '{"file_path":"README.md"}' },
+        },
+        { type: "content_block_stop", index: 1 },
+        { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 20 } },
+        { type: "message_stop" },
+      ]),
+    )
+    const initial = request({
+      model: "MiniMax-M78",
+      thinking: undefined,
+      tools: [
+        {
+          name: "read",
+          description: "Read a file",
+          parameters: { type: "object", properties: { file_path: { type: "string" } }, required: ["file_path"] },
+        },
+      ],
+    })
+    const events = await collect(streamResponse("minimax", "early-access-profile", initial))
+    const items: ProviderOutputItem[] = []
+    for (const event of events) {
+      if (event.type === "item_done") items.push(event.item)
+    }
+
+    expect(items).toEqual([
+      {
+        type: "reasoning",
+        summary: "inspect the file",
+        replay: {
+          provider: "minimax",
+          model: "MiniMax-M78",
+          data: { type: "thinking", thinking: "inspect the file", signature: "signature" },
+        },
+      },
+      {
+        type: "tool_call",
+        callId: "call-1",
+        name: "read",
+        args: { file_path: "README.md" },
+        replay: {
+          provider: "minimax",
+          model: "MiniMax-M78",
+          data: { type: "tool_use", id: "call-1", name: "read", input: { file_path: "README.md" } },
+        },
+      },
+    ])
+    expect(events.at(-1)).toEqual({
+      type: "done",
+      usage: { totalInputTokens: 11, cacheReadInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 20 },
+    })
+    expect(keyRequests).toEqual([{ providerId: "minimax", profileId: "early-access-profile" }])
+    expect(requests[0]).toMatchObject({
+      providerId: "minimax",
+      path: "/messages",
+      key: "secret-key",
+      init: { method: "POST", body: JSON.stringify(buildRequestBody("minimax", initial)) },
+    })
+
+    const replay = buildRequestBody(
+      "minimax",
+      request({
+        model: "MiniMax-M78",
+        input: [...initial.input, ...items, { type: "tool_result", callId: "call-1", output: "file contents" }],
+      }),
+    )
+    expect(replay.messages).toEqual([
+      { role: "user", content: [{ type: "text", text: "inspect" }] },
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "inspect the file", signature: "signature" },
+          { type: "tool_use", id: "call-1", name: "read", input: { file_path: "README.md" } },
+        ],
+      },
+      {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "call-1",
+            content: "file contents",
+            cache_control: { type: "ephemeral" },
+          },
+        ],
+      },
+    ])
   })
 
   test("streams Coding Plan responses with provider-specific replay data", async () => {

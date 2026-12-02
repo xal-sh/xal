@@ -11,6 +11,15 @@ import { resolveModel } from "./models"
 
 function requestOptions(request: StreamRequest): JsonObject {
   const id = request.model.toLowerCase()
+  const thinking = resolveModel(request.model).thinking
+  if (id === "minimax-m78" && thinking) {
+    return {
+      thinking: { type: "adaptive" },
+      output_config: {
+        effort: request.thinking && thinking.options.includes(request.thinking) ? request.thinking : thinking.default,
+      },
+    }
+  }
   if (id.includes("minimax-m3")) {
     return { thinking: { type: request.thinking === "none" ? "disabled" : "adaptive" } }
   }

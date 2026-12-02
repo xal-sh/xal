@@ -137,7 +137,13 @@ Alibaba Cloud Model Studio API keys are region-specific. Set `baseUrl` to the Op
 
 Use `minimax` for standard minimax.io API billing and `minimax-coding-plan` for a minimax.io Coding Plan. Both providers use the official Anthropic-compatible endpoint at `https://api.minimax.io/anthropic/v1` and have separate connection profiles. Run `xal connect minimax` or `xal connect minimax-coding-plan`, then paste the matching API key. Connection stores the key without making a billable model request.
 
-The bundled catalog includes MiniMax M3 and the M2 family, including the high-speed M2.5 and M2.7 variants. M3 supports image input and exposes a thinking on/off control. Its Anthropic-compatible interface defaults thinking off, so Xal explicitly requests adaptive thinking unless `none` is selected. M2 models reason natively without an effort dial and use MiniMax's recommended sampling values.
+The bundled catalog includes MiniMax M3, M78 Early Access, and the M2 family, including the high-speed M2.5 and M2.7 variants. M3 remains the default. M3 supports image input and exposes a thinking on/off control. Its Anthropic-compatible interface defaults thinking off, so Xal explicitly requests adaptive thinking unless `none` is selected. M2 models reason natively without an effort dial and use MiniMax's recommended sampling values.
+
+For M78 early access, connect `minimax` with an international API key associated with an allowlisted Group ID, then select **MiniMax M78 (Early Access)** (`MiniMax-M78`) in `/model`. Catalog visibility does not grant access, and a Coding Plan subscription alone does not establish early-access eligibility. Requests use the existing Anthropic-compatible endpoint; no Group ID is sent separately.
+
+M78 uses the M3.1 Flash request protocol with adaptive thinking and `output_config.effort`. `/thinking` offers `low`, `medium`, `high`, `xhigh`, and `max`, defaulting to `max`. Thinking cannot be disabled; an unsupported `none` preference falls back to `max`. Xal requests up to 131,072 output tokens, following the protocol's recommended value. M78's context window and image support are not specified in the early-access guide, so Xal leaves the context window unknown and accepts text input only; automatic context-window-based compaction is unavailable.
+
+Early-access material and results remain subject to MiniMax's embargo. Do not publish them without MiniMax's approval.
 
 ## Kimi For Coding
 
